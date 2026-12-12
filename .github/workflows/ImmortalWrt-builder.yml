@@ -4,6 +4,12 @@ on:
   repository_dispatch:
     types: [fakehttp-update]
   workflow_dispatch:
+    inputs:
+      lan_ip:
+        description: "LAN IP（地址/前缀），例如 192.168.50.1/24"
+        required: false
+        default: "192.168.1.1/24"
+        type: string
 
 permissions:
   contents: write
@@ -124,6 +130,44 @@ jobs:
         chmod +x $DIY_P2_SH
         cd immortalwrt
         $GITHUB_WORKSPACE/$DIY_P2_SH
+
+    - name: Configure LAN IP
+      env:
+        LAN_IP: ${{ inputs.lan_ip || '192.168.1.1/24' }}
+      run: |
+        python3 - <<'PY'
+        import ipaddress
+        import os
+        from pathlib import Path
+
+        value = os.environ["LAN_IP"].strip()
+        try:
+            interface = ipaddress.IPv4Interface(value)
+        except ValueError as error:
+            raise SystemExit(
+                "LAN_IP must use an IPv4 address and prefix, "
+                "for example 192.168.50.1/24"
+            ) from error
+
+        network = interface.network
+        if network.prefixlen > 30:
+            raise SystemExit("LAN_IP must provide at least two host addresses")
+        if interface.ip in {network.network_address, network.broadcast_address}:
+            raise SystemExit("LAN_IP must use a usable host address")
+
+        target = Path("immortalwrt/files/etc/uci-defaults/99-lan-ip")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            "#!/bin/sh\n"
+            "uci set network.lan.proto='static'\n"
+            f"uci set network.lan.ipaddr='{interface.ip}'\n"
+            f"uci set network.lan.netmask='{network.netmask}'\n"
+            "uci commit network\n",
+            encoding="utf-8",
+        )
+        target.chmod(0o755)
+        print(f"Configured LAN IP {interface.ip} with netmask {network.netmask}")
+        PY
 
     - name: Download package
       id: package
