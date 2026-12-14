@@ -3,6 +3,26 @@ set -e
 set -o pipefail
 
 # =========================================================
+# 替换 OpenWrt 的 Go 编译工具链
+#
+# 原因：
+# ImmortalWrt 24.10.x 默认 golang/host 版本是 Go 1.23.x。
+# 现在部分 Go 软件包，例如 v2dat，依赖链可能要求 Go >= 1.25。
+# OpenWrt 编译 Go 包时使用 feeds/packages/lang/golang 里的 golang/host，
+# 不是直接使用 GitHub Actions 系统自带的 go 命令。
+#
+# 处理方式：
+# 主系统继续使用 ImmortalWrt v24.10.6 稳定版，
+# 工作流已从 ImmortalWrt-Packages 复制新版本 Go 工具链。
+# =========================================================
+
+# 清理旧的 Go host 构建缓存，避免继续沿用 1.23.x 的旧产物
+rm -rf build_dir/hostpkg/golang*
+rm -rf staging_dir/hostpkg/lib/go*
+rm -rf staging_dir/hostpkg/bin/go
+rm -rf tmp/go-build
+
+# =========================================================
 # FakeHTTP 二进制下载 + 安装到固件
 # 目标结果
 # 1. 固件内包含 /usr/bin/fakehttp
